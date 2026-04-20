@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback, memo, useMemo } from "react";
 import { HardcodedTerminal } from "@/data/terminals";
 import { LockerService, LockerState, HeartbeatLog } from "@/services/lockerService";
-import { Cpu, Power, Activity, ShieldAlert, CheckCircle2, XCircle, Clock, Zap, Monitor, Wifi, Network, CardSim, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
+import { Cpu, Power, Activity, ShieldAlert, CheckCircle2, XCircle, Clock, Zap, Monitor, Wifi, Network, CardSim, Eye, EyeOff, ChevronDown, ChevronUp, Terminal as TerminalIcon, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -22,6 +22,7 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
   const [latency, setLatency] = useState(-1);
   const [activeConnection, setActiveConnection] = useState(terminal.activeConnection || 'WIFI');
   const [expandedLog, setExpandedLog] = useState<number | null>(null);
+  const [showLogs, setShowLogs] = useState(true); // Collapsible logs
   const [showRawLogs, setShowRawLogs] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("vt_show_raw_hb") === "true";
@@ -30,16 +31,20 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
   useEffect(() => {
     const svc = new LockerService(terminal, heartbeatMs);
     svcRef.current = svc;
-    svc.onChange = (list) => { setLockers([...list]); setHbCount(svc.heartbeatCount); setLatency(svc.lastLatencyMs); };
-    svc.onLog = (log) => { setLogs(prev => [log, ...prev].slice(0, 10)); setLatency(log.latencyMs); };
+    svc.onChange = (list) => { 
+        setLockers([...list]); 
+        setHbCount(svc.heartbeatCount); 
+        setLatency(svc.lastLatencyMs); 
+    };
+    svc.onLog = (log) => { 
+        setLogs(prev => [log, ...prev].slice(0, 15)); 
+        setLatency(log.latencyMs); 
+    };
     svc.onConnection = setConnected;
     setLockers(svc.list());
-    
-    // Auto-start heartbeat if already powered on
     if (isOn) svc.start();
-    
     return () => svc.stop();
-  }, [terminal, isOn]); // Added isOn to dependencies so it can start/stop correctly
+  }, [terminal, isOn]);
 
   useEffect(() => {
     svcRef.current?.setInterval(heartbeatMs);
@@ -48,26 +53,6 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
   const closeDoor = useCallback((id: string) => svcRef.current?.closeDoor(id), []);
   const closeAll = useCallback(() => svcRef.current?.closeAll(), []);
   
-  // Periodic network status report (every 4 minutes)
-  useEffect(() => {
-    if (!isOn || !activeConnection) return;
-
-    const sendStatus = () => {
-        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "https://d1vjqm9so2wovt.cloudfront.net";
-        fetch(`${apiBase}/api/v1/terminals/network_status?tid=${terminal.id}`, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain" },
-            body: activeConnection,
-        }).catch(err => console.error("[Periodic] Failed to update terminal network status:", err));
-    };
-
-    // Send immediately on start/change
-    sendStatus();
-
-    const interval = setInterval(sendStatus, 4 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [isOn, terminal.id, activeConnection]);
-
   const handleToggle = useCallback(() => onToggle(terminal.id), [onToggle, terminal.id]);
 
   const realLockers = useMemo(() => lockers.filter(l => !l.isScreen), [lockers]);
@@ -75,55 +60,60 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
   const closedCount = useMemo(() => realLockers.length - openCount, [realLockers, openCount]);
 
   const maxCol = useMemo(() => Math.max(...lockers.map(l => l.col + l.colSpan), 4), [lockers]);
-  const maxRow = useMemo(() => Math.max(...lockers.map(l => l.row + l.rowSpan), 4), [lockers]);
 
   return (
     <div className={cn(
-        "flex flex-col bg-[#090909] border border-[#1A1A1A] rounded-none overflow-hidden transition-all duration-500",
-        isOn ? "shadow-[0_0_40px_rgba(255,77,0,0.05)] border-terminal-orange/20" : "opacity-60 grayscale"
+        "group/card flex flex-col bg-terminal-card border border-white/5 overflow-hidden transition-all duration-700 relative",
+        isOn ? "opacity-100 shadow-[0_0_50px_rgba(255,77,0,0.03)]" : "opacity-40 grayscale blur-[1px]"
     )}>
+      
+      {/* Scanline Effect */}
+      {isOn && <div className="absolute inset-0 scanline pointer-events-none z-10 opacity-30"></div>}
 
-      {/* ── 1. Header (Redesigned Tab Style) ────────────────────────── */}
-      <div className="flex border-b border-[#1A1A1A]">
-        <div className="flex-1 flex items-center gap-4 p-4 bg-[#0D0D0D] border-r border-[#1A1A1A] relative">
-          <div className="w-10 h-10 border border-terminal-orange/30 flex items-center justify-center bg-terminal-orange/5 flex-shrink-0">
-            <Cpu className="h-5 w-5 text-terminal-orange" />
+      {/* ── 1. Header (Premium Industrial Style) ────────────────────────── */}
+      <div className="flex flex-col sm:flex-row border-b border-white/5 relative z-20">
+        <div className="flex-1 flex items-center gap-5 p-5 bg-white/[0.02] border-r border-white/5 relative group">
+          <div className={cn(
+            "w-12 h-12 border flex items-center justify-center transition-all duration-500",
+            isOn ? "border-terminal-orange bg-terminal-orange/10 shadow-[0_0_20px_rgba(255,77,0,0.15)]" : "border-white/10"
+          )}>
+            <Cpu className={cn("h-6 w-6", isOn ? "text-terminal-orange scale-110" : "text-white/20")} />
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-[9px] font-bold text-[#616161] uppercase tracking-[0.2em]">Hardware_Link</span>
-            <h3 className="text-lg font-bold text-[#EDEDED] tracking-tight uppercase truncate">
+            <span className="text-[9px] font-black text-white/30 uppercase tracking-[0.3em]">Hardware_Node</span>
+            <h3 className="text-xl font-black text-white tracking-tight uppercase truncate">
                 {terminal.terminalCode}
             </h3>
           </div>
-          {isOn && <div className="absolute top-0 left-0 w-full h-[1px] bg-terminal-orange"></div>}
+          {isOn && <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-terminal-orange to-transparent"></div>}
         </div>
         
-        <div className="flex items-center gap-6 px-6 bg-[#090909]">
-            <div className="flex flex-col items-end gap-1">
+        <div className="flex items-center justify-between sm:justify-end gap-6 px-6 py-4 sm:py-0 bg-black/40">
+            <div className="flex flex-col items-end gap-1.5">
                 <button 
                     onClick={handleToggle}
                     className={cn(
-                        "flex items-center gap-2 px-3 py-1 border transition-all duration-300",
-                        isOn ? "border-terminal-orange text-terminal-orange bg-terminal-orange/5" : "border-[#1A1A1A] text-[#616161]"
+                        "flex items-center gap-3 px-4 py-1.5 border font-black text-[10px] transition-all duration-500 tracking-widest active:scale-95",
+                        isOn ? "border-terminal-orange text-terminal-orange bg-terminal-orange/5" : "border-white/10 text-white/20 hover:text-white/40 hover:border-white/20"
                     )}
                 >
-                    <Power className="h-3 w-3" />
-                    <span className="text-[9px] font-bold uppercase tracking-widest">{isOn ? "SYS_ON" : "SYS_OFF"}</span>
+                    <Power className={cn("h-3.5 w-3.5 transition-transform", isOn && "rotate-[-90deg]")} />
+                    {isOn ? "SYSTEM_ACTIVE" : "SYSTEM_OFFLINE"}
                 </button>
                 {isOn && (
-                     <div className="flex flex-col items-end gap-1.5 mr-1">
+                     <div className="flex items-center gap-3 mr-1">
                         <div className="flex items-center gap-1.5">
-                            <span className={cn("w-1 h-1 rounded-full animate-pulse", connected ? "bg-green-500" : "bg-red-500")}></span>
-                            <span className="text-[8px] font-mono text-[#616161] uppercase tracking-tighter">
-                                {connected ? "LINK_STABLE" : "LINK_ERROR"}
+                            <span className={cn("w-1.5 h-1.5 rounded-full", connected ? "bg-green-500 animate-pulse" : "bg-red-500")}></span>
+                            <span className="text-[8px] font-black text-white/40 uppercase tracking-tighter">
+                                {connected ? "Link Stable" : "Connection Error"}
                             </span>
                         </div>
                         {activeConnection && (
-                            <div className="flex items-center gap-1 px-2 py-0.5 border border-terminal-orange/20 bg-terminal-orange/5 text-terminal-orange">
-                                {activeConnection === 'LAN' && <Network className="h-2 w-2" />}
-                                {activeConnection === 'WIFI' && <Wifi className="h-2 w-2" />}
-                                {activeConnection === 'SIM' && <CardSim className="h-2 w-2" />}
-                                <span className="text-[8px] font-bold uppercase tracking-widest">{activeConnection}</span>
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 border border-white/5 bg-white/[0.03] text-white/60">
+                                {activeConnection === 'LAN' && <Network className="h-2.5 w-2.5" />}
+                                {activeConnection === 'WIFI' && <Wifi className="h-2.5 w-2.5" />}
+                                {activeConnection === 'SIM' && <CardSim className="h-2.5 w-2.5" />}
+                                <span className="text-[8px] font-black uppercase tracking-widest">{activeConnection}</span>
                             </div>
                         )}
                      </div>
@@ -132,34 +122,42 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
         </div>
       </div>
 
-      {/* ── 2. Sub-Header (Security Pin / Summary) ──────────────────── */}
-      <div className="flex border-b border-[#1A1A1A] bg-[#0D0D0D]/30 text-[10px] font-mono overflow-hidden">
-         <div className="px-5 py-2.5 border-r border-[#1A1A1A] flex items-center gap-3 min-w-0">
-            <ShieldAlert className="h-3 w-3 text-terminal-orange/60 flex-shrink-0" />
-            <span className="text-[#616161] flex-shrink-0 uppercase">Auth_Key:</span>
-            <span className="text-[#EDEDED] font-bold tracking-[0.2em] truncate">{terminal.locPin}</span>
+      {/* ── 2. Information Bar ──────────────────── */}
+      <div className="flex flex-col md:flex-row border-b border-white/5 bg-black/20 text-[10px] items-stretch z-20">
+         <div className="px-6 py-3 border-b md:border-b-0 md:border-r border-white/5 flex items-center gap-4 min-w-0 flex-1">
+            <ShieldAlert className="h-3.5 w-3.5 text-terminal-orange/40 flex-shrink-0" />
+            <div className="flex flex-col">
+                <span className="text-white/20 text-[8px] font-black uppercase tracking-widest">Auth_Key_Vault</span>
+                <span className="text-white/80 font-black tracking-[0.3em] truncate">{terminal.locPin}</span>
+            </div>
          </div>
          {isOn && (
-            <div className="px-5 py-2.5 flex items-center gap-6 border-r border-[#1A1A1A]">
-                <div className="flex items-center gap-2 text-green-500/80 font-bold">
-                    <span className="w-1 h-1 bg-green-500 rounded-none"></span>
-                    {closedCount}_READY
+            <div className="px-6 py-3 flex items-center gap-8 border-b md:border-b-0 md:border-r border-white/5 bg-white/[0.01]">
+                <div className="flex flex-col">
+                    <span className="text-white/20 text-[8px] font-black uppercase tracking-widest mb-0.5">Ready</span>
+                    <div className="flex items-center gap-2 text-green-500/80 font-black text-xs">
+                        <span className="w-1.5 h-1.5 bg-green-500 rounded-none shadow-[0_0_10px_rgba(34,197,94,0.3)]"></span>
+                        {closedCount}
+                    </div>
                 </div>
-                <div className="flex items-center gap-2 text-terminal-orange font-bold">
-                    <span className="w-1 h-1 bg-terminal-orange rounded-none animate-pulse"></span>
-                    {openCount}_ACTIVE
+                <div className="flex flex-col">
+                    <span className="text-white/20 text-[8px] font-black uppercase tracking-widest mb-0.5">Active</span>
+                    <div className="flex items-center gap-2 text-terminal-orange font-black text-xs">
+                        <span className="w-1.5 h-1.5 bg-terminal-orange rounded-none animate-pulse shadow-[0_0_10px_rgba(255,77,0,0.3)]"></span>
+                        {openCount}
+                    </div>
                 </div>
             </div>
          )}
-         <div className="flex-1 flex items-center justify-end px-5 gap-4">
+         <div className="flex items-center justify-between md:justify-end px-6 py-3 gap-6 flex-1">
             {isOn && (
-               <div className="flex items-center gap-2">
-                   <span className="text-[#616161] uppercase text-[9px] tracking-widest font-bold">Uplink:</span>
-                   <div className="flex items-center gap-1 bg-black/40 p-0.5 border border-[#1A1A1A]">
+               <div className="flex items-center gap-4 w-full md:w-auto">
+                   <span className="text-white/20 uppercase text-[9px] tracking-widest font-black hidden lg:block">Radio_Uplink:</span>
+                   <div className="flex items-center gap-1.5 bg-black/40 p-1 border border-white/5 w-full md:w-auto overflow-x-auto">
                        {[
-                           { id: 'LAN', icon: <Network className="h-3 w-3" /> },
-                           { id: 'WIFI', icon: <Wifi className="h-3 w-3" /> },
-                           { id: 'SIM', icon: <CardSim className="h-3 w-3" /> }
+                           { id: 'LAN', icon: <Network className="h-4 w-4" /> },
+                           { id: 'WIFI', icon: <Wifi className="h-4 w-4" /> },
+                           { id: 'SIM', icon: <CardSim className="h-4 w-4" /> }
                        ].map((item) => (
                            <button
                                key={item.id}
@@ -167,18 +165,12 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
                                 onClick={(e) => {
                                    e.stopPropagation();
                                    setActiveConnection(item.id as any);
-                                    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "https://d1vjqm9so2wovt.cloudfront.net";
-                                    fetch(`${apiBase}/api/v1/terminals/network_status?tid=${terminal.id}`, {
-                                        method: "POST",
-                                        headers: { "Content-Type": "text/plain" },
-                                        body: item.id,
-                                    }).catch(err => console.error("Failed to update terminal network status:", err));
                                }}
                                className={cn(
-                                   "p-1.5 transition-all border",
+                                   "p-2 transition-all border flex-1 md:flex-none",
                                    activeConnection === item.id 
                                        ? "border-terminal-orange/50 text-terminal-orange bg-terminal-orange/10" 
-                                       : "border-transparent text-[#424242] hover:text-[#888] hover:border-[#1F1F1F]"
+                                       : "border-transparent text-white/20 hover:text-white/40 hover:border-white/10"
                                )}
                            >
                                {item.icon}
@@ -190,145 +182,187 @@ export default memo(function TerminalCard({ terminal, isOn, onToggle, heartbeatM
          </div>
       </div>
 
-      {/* ── 3. Main Body Split (Grid + Logs) ────────────────────────── */}
+      {/* ── 3. Main Workspace Split (Responsive Grid) ────────────────────────── */}
       {isOn ? (
-        <div className="flex flex-col lg:flex-row flex-1 min-h-0">
+        <div className="flex flex-col min-h-0 relative z-20">
           
           {/* Locker Grid Panel */}
-          <div className="flex-1 p-6 bg-[#090909] overflow-auto custom-scrollbar">
+          <div className="flex-1 p-6 md:p-8 bg-[#070707] overflow-auto custom-scrollbar min-h-[400px]">
             <div
-              className="grid gap-4 justify-center"
+              className="grid gap-3 md:gap-4 mx-auto w-full"
               style={{
-                gridTemplateColumns: `repeat(${maxCol}, 120px)`,
-                gridAutoRows: "120px",
+                gridTemplateColumns: `repeat(${maxCol}, minmax(0, 1fr))`,
+                maxWidth: `${maxCol * 160}px`
               }}
             >
               {lockers.map(l => <LockerCell key={l.id} locker={l} onClose={closeDoor} />)}
             </div>
           </div>
 
-          {/* Logs Panel (LatentGraph Split Style) */}
-          <div className="w-full lg:w-[320px] bg-[#0D0D0D] border-l border-[#1A1A1A] flex flex-col">
-            <div className="p-4 border-b border-[#1A1A1A] bg-[#090909]/80">
-               <div className="flex items-center justify-between mb-3 text-[9px] font-bold uppercase tracking-[0.2em]">
-                 <div className="flex items-center gap-2 text-[#616161]">
-                    <Activity className="h-3 w-3 text-terminal-orange" />
-                    Live_Telemetry
-                    <button
-                      onClick={() => {
-                        const next = !showRawLogs;
-                        setShowRawLogs(next);
-                        setExpandedLog(null);
-                        localStorage.setItem("vt_show_raw_hb", String(next));
-                      }}
-                      title={showRawLogs ? "Hide raw responses" : "Show raw responses"}
-                      className={cn(
-                        "ml-1 p-0.5 border transition-all",
-                        showRawLogs
-                          ? "border-terminal-orange/50 text-terminal-orange bg-terminal-orange/10"
-                          : "border-[#1A1A1A] text-[#616161] hover:text-[#888] hover:border-[#1F1F1F]"
-                      )}
-                    >
-                      {showRawLogs ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
-                    </button>
-                 </div>
-                 {latency >= 0 && (
-                    <div className="text-terminal-orange/80 font-mono">
-                        {latency}ms_LTC
-                    </div>
-                 )}
+          {/* Collapsible Telemetry Logs (Floating-style Desktop / Drawer-style Mobile) */}
+          <div className={cn(
+              "border-t border-white/5 bg-black transition-all duration-500",
+              showLogs ? "h-[300px]" : "h-12"
+          )}>
+            <div className="px-6 h-12 flex items-center justify-between bg-white/[0.02] border-b border-white/5 cursor-pointer hover:bg-white/[0.04]" onClick={() => setShowLogs(!showLogs)}>
+               <div className="flex items-center gap-3 text-[9px] font-black uppercase tracking-[0.3em] text-white/40">
+                  <Activity className={cn("h-3.5 w-3.5 transition-colors", showLogs ? "text-terminal-orange" : "text-white/20")} />
+                  Live_Telemetry_Feed
+                  {latency >= 0 && (
+                    <span className="text-terminal-orange/60 font-mono ml-2">
+                        {latency}ms_Latency
+                    </span>
+                  )}
                </div>
-               {openCount > 0 && (
-                 <button 
-                    onClick={closeAll}
-                    className="w-full py-2 bg-terminal-orange text-white text-[10px] font-bold uppercase tracking-widest transition-opacity hover:opacity-90 active:scale-[0.98]"
-                 >
-                    Force_Global_Close ({openCount})
-                 </button>
-               )}
+               <div className="flex items-center gap-4">
+                  {openCount > 0 && showLogs && (
+                    <button 
+                        onClick={(e) => { e.stopPropagation(); closeAll(); }}
+                        className="px-4 py-1.5 bg-terminal-orange text-white text-[9px] font-black uppercase tracking-widest hover:brightness-110 active:scale-95 transition-all"
+                    >
+                        Emergency_Shut_All ({openCount})
+                    </button>
+                  )}
+                  <div className="flex items-center gap-2">
+                      <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            const next = !showRawLogs;
+                            setShowRawLogs(next);
+                            setExpandedLog(null);
+                            localStorage.setItem("vt_show_raw_hb", String(next));
+                        }}
+                        className={cn(
+                            "p-1.5 border transition-all",
+                            showRawLogs ? "border-terminal-orange/50 text-terminal-orange" : "border-white/10 text-white/20"
+                        )}
+                        title="Toggle RAW Inspect"
+                      >
+                         <TerminalIcon className="h-3 w-3" />
+                      </button>
+                      {showLogs ? <ChevronDown className="h-4 w-4 text-white/40" /> : <ChevronUp className="h-4 w-4 text-white/40" />}
+                  </div>
+               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-[10px] custom-scrollbar bg-[#090909]/40">
-                {logs.length === 0 && <div className="text-[#616161] italic text-center py-6 border border-dashed border-[#1A1A1A] mx-2 uppercase tracking-widest text-[8px]">Link_Idle</div>}
-                {logs.map((log, i) => (
-                  <div key={i} className={cn(
-                    "border border-[#1A1A1A] bg-[#0D0D0D] flex flex-col",
-                    !log.ok && "border-red-900/40 bg-red-950/10",
-                    showRawLogs && "cursor-pointer hover:border-terminal-orange/30"
-                  )}
-                  onClick={() => showRawLogs && setExpandedLog(expandedLog === i ? null : i)}
-                  >
-                    <div className="py-1 px-2 flex flex-col gap-0.5">
-                      <div className="flex justify-between items-center opacity-50 text-[8px]">
-                          <span>{log.time.toLocaleTimeString([], { hour12: false })}</span>
-                          <div className="flex items-center gap-1.5">
-                            <span className={log.ok ? "text-green-500" : "text-red-500"}>
-                               {log.ok ? "OK" : "ERR"}
+            {showLogs && (
+                <div className="h-[252px] overflow-y-auto p-4 space-y-1 font-mono text-[10px] custom-scrollbar bg-black/60">
+                    {logs.length === 0 && (
+                        <div className="h-full flex flex-col items-center justify-center text-white/10 italic py-10 border border-dashed border-white/5 mx-2 uppercase tracking-[0.4em] text-[8px]">
+                            <Zap className="h-8 w-8 mb-4 opacity-10" />
+                            Awaiting Signal...
+                        </div>
+                    )}
+                    {logs.map((log, i) => (
+                      <div key={i} className={cn(
+                        "border border-white/5 bg-white/[0.02] flex flex-col transition-colors",
+                        !log.ok && "border-red-900/40 bg-red-950/20",
+                        showRawLogs && "cursor-pointer hover:bg-white/[0.05] hover:border-terminal-orange/20"
+                      )}
+                      onClick={() => showRawLogs && setExpandedLog(expandedLog === i ? null : i)}
+                      >
+                        <div className="py-2 px-3 flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                             <span className="text-white/20 text-[8px] font-black">{log.time.toLocaleTimeString([], { hour12: false, fractionalSecondDigits: 3 })}</span>
+                             <div className="flex items-center gap-3">
+                                <Zap className={cn("h-3 w-3", log.openCmd > 0 ? "text-terminal-orange shadow-[0_0_10px_rgba(255,77,0,0.5)]" : "text-white/10")} />
+                                <span className="text-white/80 font-black tracking-tighter">CMD_SIG: {log.openSent} &rarr; {log.openCmd}</span>
+                             </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className={cn("font-black px-2 py-0.5 text-[8px] tracking-widest", log.ok ? "text-green-500 bg-green-500/10" : "text-red-500 bg-red-500/10")}>
+                               {log.ok ? "SUCCESS" : "ERROR"}
                             </span>
                             {showRawLogs && (
                               expandedLog === i
-                                ? <ChevronUp className="h-2 w-2 text-terminal-orange" />
-                                : <ChevronDown className="h-2 w-2 text-[#616161]" />
+                                ? <ChevronUp className="h-3 w-3 text-terminal-orange" />
+                                : <ChevronDown className="h-3 w-3 text-white/20" />
                             )}
                           </div>
-                      </div>
-                      <div className="flex items-center gap-2 min-w-0">
-                           <Zap className={cn("h-2.5 w-2.5 flex-shrink-0", log.openCmd > 0 ? "text-terminal-orange" : "text-[#616161]/50")} />
-                           <span className="text-[#EDEDED]/90 truncate tracking-tight">{log.openSent} &rarr; {log.openCmd}</span>
-                      </div>
-                    </div>
-                    {showRawLogs && expandedLog === i && (
-                      <div className="border-t border-[#1A1A1A] bg-[#060606]" onClick={e => e.stopPropagation()}>
-                        <div className="px-2 py-1.5">
-                          <div className="text-[7px] font-bold text-terminal-orange/60 uppercase tracking-widest mb-1">REQ &rarr;</div>
-                          <pre className="text-[8px] text-[#EDEDED]/70 whitespace-pre-wrap break-all leading-relaxed select-text max-h-[100px] overflow-y-auto custom-scrollbar">
-{JSON.stringify(log.rawRequest ?? {}, null, 2)}
-                          </pre>
                         </div>
-                        <div className="px-2 py-1.5 border-t border-[#1A1A1A]">
-                          <div className="text-[7px] font-bold text-green-500/60 uppercase tracking-widest mb-1">&larr; RES</div>
-                          <pre className={cn(
-                            "text-[8px] whitespace-pre-wrap break-all leading-relaxed select-text max-h-[120px] overflow-y-auto custom-scrollbar",
-                            log.ok ? "text-[#EDEDED]/70" : "text-red-400/80"
-                          )}>
-{log.ok ? JSON.stringify(log.rawResponse ?? {}, null, 2) : log.err}
-                          </pre>
-                        </div>
+                        {showRawLogs && expandedLog === i && (
+                          <div className="border-t border-white/5 bg-black/60 p-4 animate-entry" onClick={e => e.stopPropagation()}>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <div className="text-[8px] font-black text-white/20 uppercase tracking-[0.2em] flex items-center gap-2">
+                                      <div className="w-1 h-1 bg-terminal-orange"></div> Outgoing Payload
+                                  </div>
+                                  <pre className="text-[9px] text-white/60 bg-white/[0.02] p-3 border border-white/5 whitespace-pre-wrap break-all leading-relaxed max-h-[150px] overflow-y-auto custom-scrollbar">
+                                    {JSON.stringify(log.rawRequest ?? {}, null, 2)}
+                                  </pre>
+                                </div>
+                                <div className="space-y-2">
+                                  <div className="text-[8px] font-black text-white/20 uppercase tracking-[0.2em] flex items-center gap-2">
+                                      <div className="w-1 h-1 bg-green-500"></div> Receiver Response
+                                  </div>
+                                  <pre className={cn(
+                                    "text-[9px] p-3 border border-white/5 whitespace-pre-wrap break-all leading-relaxed max-h-[150px] overflow-y-auto custom-scrollbar",
+                                    log.ok ? "text-white/60 bg-white/[0.02]" : "text-red-400 bg-red-950/20"
+                                  )}>
+                                    {log.ok ? JSON.stringify(log.rawResponse ?? {}, null, 2) : log.err}
+                                  </pre>
+                                </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                ))}
-            </div>
+                    ))}
+                </div>
+            )}
             
-            {/* Status Footer */}
-            <div className="p-3 border-t border-[#1A1A1A] bg-[#090909] flex items-center justify-between">
-                <span className="text-[10px] font-mono text-[#616161]">PULSE_COUNT: {hbCount}</span>
-                <Clock className="h-3 w-3 text-[#616161]" />
+            <div className="px-6 py-2 bg-black border-t border-white/5 flex items-center justify-between">
+                <span className="text-[8px] font-black text-white/20 uppercase tracking-widest">System Pulse: {hbCount}</span>
+                <div className="flex items-center gap-2 opacity-20">
+                    <div className="h-1 w-8 bg-white/20"></div>
+                    <div className="h-1 w-2 bg-terminal-orange"></div>
+                </div>
             </div>
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-20 text-center gap-6 bg-[#090909]">
-            <div className="w-16 h-16 border border-[#1A1A1A] flex items-center justify-center text-[#616161]">
-                <Power className="h-8 w-8 opacity-20" />
+        <div className="flex-1 flex flex-col items-center justify-center p-20 text-center gap-8 bg-black/20 min-h-[500px] z-20">
+            <div className="relative">
+                <div className="absolute inset-0 bg-terminal-orange/20 blur-2xl rounded-full scale-150 animate-pulse-subtle"></div>
+                <div className="relative w-24 h-24 border border-white/5 flex items-center justify-center text-white/10 group-hover/card:border-terminal-orange/20 transition-colors duration-1000">
+                    <Power className="h-12 w-12 opacity-20 transition-all duration-1000" />
+                </div>
             </div>
-            <div className="space-y-2">
-                <h2 className="text-xl font-bold text-[#EDEDED] uppercase tracking-widest">System_Standby</h2>
-                <p className="text-xs text-[#616161] font-mono uppercase tracking-tighter">
-                   Unit {terminal.terminalCode} is currently in low-power mode.<br/>
-                   Uplink disconnected.
-                </p>
+            <div className="space-y-3">
+                <h2 className="text-2xl font-black text-white uppercase tracking-[0.5em]">Standby</h2>
+                <div className="flex flex-col gap-1 items-center">
+                    <p className="text-[10px] text-white/40 font-black uppercase tracking-widest">
+                       Relay Node {terminal.terminalCode}: Disconnected
+                    </p>
+                    <div className="w-40 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent my-2"></div>
+                    <p className="text-[9px] text-white/20 font-mono uppercase">
+                       Awaiting High-Priority Authorization Pulse
+                    </p>
+                </div>
             </div>
+            <button 
+                onClick={handleToggle}
+                className="px-10 py-4 border border-white/10 text-[10px] font-black text-white/40 uppercase tracking-[0.4em] hover:text-terminal-orange hover:border-terminal-orange/40 hover:bg-terminal-orange/5 transition-all"
+            >
+                Initialize Power
+            </button>
         </div>
       )}
 
-      {/* Hover Line */}
-      <div className="absolute bottom-0 left-0 w-full h-[2px] bg-terminal-orange scale-x-0 transition-transform duration-700 origin-left"></div>
+      {/* Decorative Corner */}
+      <div className="absolute top-0 right-0 w-16 h-16 border-t-2 border-r-2 border-white/5 pointer-events-none transition-colors group-hover/card:border-terminal-orange/10"></div>
+      
+      {/* Bottom Progress Bar */}
+      <div className="absolute bottom-0 left-0 w-full h-1 bg-white/[0.02]">
+        <div className={cn(
+            "h-full bg-terminal-orange transition-all duration-1000 ease-in-out origin-left",
+            isOn ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0"
+        )}></div>
+      </div>
     </div>
   );
 });
 
-/* ── LockerCell (Brutalist Redesign) ────────────────────────────────── */
+/* ── LockerCell (Premium Industrial Design) ────────────────────────────────── */
 
 const LockerCell = memo(function LockerCell({ locker, onClose }: { locker: LockerState; onClose: (id: string) => void }) {
   const open = locker.isDoorOpen;
@@ -336,7 +370,9 @@ const LockerCell = memo(function LockerCell({ locker, onClose }: { locker: Locke
   const [duration, setDuration] = useState<string>("");
 
   useEffect(() => {
-    if (open) cellRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (open) {
+        cellRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }, [open]);
 
   useEffect(() => {
@@ -359,12 +395,16 @@ const LockerCell = memo(function LockerCell({ locker, onClose }: { locker: Locke
     return (
       <div
         ref={cellRef}
-        className="bg-[#0D0D0D] border border-[#1A1A1A] rounded-none flex flex-col items-center justify-center text-[#616161] relative"
-        style={gridStyle}
+        className="bg-black/40 border border-white/5 flex flex-col items-center justify-center text-white/10 relative overflow-hidden group/screen"
+        style={{ ...gridStyle, aspectRatio: `${locker.colSpan} / ${locker.rowSpan}` }}
       >
-        <Monitor className="h-8 w-8 mb-2 opacity-40 text-terminal-orange" />
-        <span className="text-[10px] tracking-[0.3em] font-bold uppercase">Main_Frame</span>
-        <div className="absolute inset-0 bg-terminal-orange/5 pointer-events-none"></div>
+        <div className="absolute inset-0 bg-terminal-orange/[0.02] transition-colors group-hover/screen:bg-terminal-orange/[0.05]"></div>
+        <Monitor className="h-10 w-10 mb-3 opacity-20 text-terminal-orange" />
+        <span className="text-[10px] tracking-[0.4em] font-black uppercase text-white/20">Frame-X9</span>
+        <div className="flex gap-2 mt-4 opacity-10">
+            <div className="w-8 h-1 bg-white"></div>
+            <div className="w-2 h-1 bg-white"></div>
+        </div>
       </div>
     );
   }
@@ -373,63 +413,75 @@ const LockerCell = memo(function LockerCell({ locker, onClose }: { locker: Locke
     <div
       ref={cellRef}
       className={cn(
-        "relative rounded-none border border-[#1A1A1A] p-4 transition-all duration-300 group/locker",
+        "relative border transition-all duration-500 overflow-hidden group/locker flex flex-col",
         open 
-            ? "border-terminal-orange bg-terminal-orange/5 z-10" 
-            : "bg-[#0D0D0D] hover:border-terminal-orange/40"
+            ? "border-terminal-orange bg-terminal-orange/[0.03] z-10 shadow-[0_0_30px_rgba(255,77,0,0.1)]" 
+            : "bg-white/[0.01] border-white/5 hover:border-white/20"
       )}
-      style={gridStyle}
+      style={{ ...gridStyle, aspectRatio: `${locker.colSpan} / ${locker.rowSpan}` }}
     >
-      <div className="flex items-baseline justify-between mb-3 gap-2">
-        <span className={cn(
-            "text-base font-bold tracking-tight uppercase transition-colors truncate",
-            open ? "text-terminal-orange" : "text-[#EDEDED]"
-        )}>
-            {locker.lockerName}
-        </span>
-        <span className="text-[8px] font-mono text-[#616161]/80 bg-[#090909] px-1.5 py-0.5 border border-[#1A1A1A] flex-shrink-0 uppercase">
-            {locker.size}
-        </span>
+      <div className="p-4 flex-1 flex flex-col">
+          <div className="flex items-start justify-between mb-4">
+            <div className="flex flex-col">
+                <span className={cn(
+                    "text-xl font-black tracking-tighter uppercase transition-colors",
+                    open ? "text-terminal-orange" : "text-white/80"
+                )}>
+                    {locker.lockerName}
+                </span>
+                <span className="text-[8px] font-black text-white/20 uppercase tracking-widest">Unit_Identifier</span>
+            </div>
+            <span className="text-[10px] font-black text-white/40 bg-white/[0.03] px-2 py-0.5 border border-white/5 uppercase">
+                {locker.size}
+            </span>
+          </div>
+
+          <div className="mt-auto space-y-3">
+            {open ? (
+                <div className="bg-terminal-orange/5 border border-terminal-orange/20 p-3 flex flex-col gap-1.5 animate-entry">
+                    <div className="flex items-center gap-2">
+                        <XCircle className="h-3.5 w-3.5 text-terminal-orange" />
+                        <span className="text-[10px] font-black text-terminal-orange uppercase tracking-widest">Door_Open</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[9px] font-mono text-terminal-orange/60">
+                        <span className="uppercase">Latent_Time:</span>
+                        <span className="font-black">{duration || "0s"}</span>
+                    </div>
+                </div>
+            ) : (
+                <div className="bg-white/[0.02] border border-white/5 p-3 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-green-600/60" />
+                        <span className="text-[10px] font-black text-white/40 uppercase tracking-widest">Secured</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[9px] font-mono text-white/10 uppercase">
+                        <span>Status:</span>
+                        <span className="font-black">Ready</span>
+                    </div>
+                </div>
+            )}
+          </div>
+
+          {open && (
+            <button
+              onClick={() => onClose(locker.id)}
+              className="mt-4 w-full py-3 bg-terminal-orange text-white text-[10px] font-black uppercase tracking-[0.2em] hover:brightness-110 transition-all active:scale-95 shadow-[0_0_15px_rgba(255,77,0,0.2)]"
+            >
+              Close_Loop
+            </button>
+          )}
       </div>
 
-      <div className="space-y-2">
-        {open ? (
-            <div className="flex items-start gap-2">
-                <XCircle className="h-3.5 w-3.5 text-terminal-orange flex-shrink-0 mt-0.5" />
-                <div className="flex flex-col">
-                    <span className="text-[10px] font-bold text-terminal-orange uppercase tracking-tight">Active_Open</span>
-                    <span className="text-[9px] font-mono text-terminal-orange/60">{duration || "---"}</span>
-                </div>
-            </div>
-        ) : (
-            <div className="flex items-start gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 text-green-600 flex-shrink-0 mt-0.5" />
-                <div className="flex flex-col">
-                    <span className="text-[10px] font-bold text-[#EDEDED] uppercase tracking-tight">Secured</span>
-                    <span className="text-[9px] font-mono text-[#616161]">READY</span>
-                </div>
-            </div>
-        )}
-      </div>
-
-      {/* Door Visualization */}
-      <div className="h-2 w-full bg-[#090909] border border-[#1A1A1A] mt-4 relative overflow-hidden">
+      {/* Industrial Bar Visualization */}
+      <div className="h-1.5 w-full bg-black relative">
         <div 
             className={cn(
-                "absolute inset-0 transition-all duration-700 ease-in-out",
-                open ? "bg-terminal-orange translate-x-full" : "bg-green-600/20 translate-x-0"
+                "absolute inset-0 transition-all duration-1000 ease-in-out",
+                open ? "bg-terminal-orange translate-x-full" : "bg-white/10 translate-x-0"
             )}
         />
+        {open && <div className="absolute inset-0 bg-terminal-orange/40 animate-pulse"></div>}
       </div>
-
-      {open && (
-        <button
-          onClick={() => onClose(locker.id)}
-          className="mt-4 w-full py-2 bg-terminal-orange text-white text-[10px] font-bold uppercase tracking-widest hover:bg-terminal-orange/90 transition-all active:scale-[0.98]"
-        >
-          Initialize_Close
-        </button>
-      )}
     </div>
   );
 });
