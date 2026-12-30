@@ -18,9 +18,9 @@ function savePower(states: Record<string, boolean>) {
   localStorage.setItem(POWER_KEY, JSON.stringify(states));
 }
 function loadFreq(): number {
-  if (typeof window === "undefined") return 2000;
-  const v = parseInt(localStorage.getItem(FREQ_KEY) || "2000", 10);
-  return isNaN(v) || v < 500 ? 2000 : v;
+  if (typeof window === "undefined") return 30000;
+  const v = parseInt(localStorage.getItem(FREQ_KEY) || "30000", 10);
+  return isNaN(v) || v < 500 ? 30000 : v;
 }
 function saveFreq(ms: number) {
   if (typeof window === "undefined") return;
@@ -32,7 +32,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [power, setPower] = useState<Record<string, boolean>>({});
-  const [freqMs, setFreqMs] = useState(2000);
+  const [freqMs, setFreqMs] = useState(30000);
 
   const fetchTerminalStatus = useCallback(() => {
     fetch("/api/terminals")
@@ -136,7 +136,7 @@ export default function Home() {
                 <h1 className="text-xl font-black tracking-tight text-white uppercase">Relay_Node_Manager</h1>
                 <div className="flex items-center gap-2 px-2 py-0.5 bg-terminal-orange/5 border border-terminal-orange/20 text-terminal-orange text-[9px] font-black uppercase tracking-widest">
                   <Wifi className="h-2.5 w-2.5" />
-                  Live_Link
+                  Hybrid_Engine
                 </div>
               </div>
               <div className="flex items-center gap-4 mt-1 font-mono text-[9px] uppercase font-bold text-white/40">
@@ -145,7 +145,9 @@ export default function Home() {
                   {onCount} / {terminals.length} Active Nodes
                 </span>
                 <span className="w-px h-2 bg-white/10" />
-                <span>Buffer: {freqMs}ms</span>
+                <span className="text-cyan-400">WS Push: &lt;50ms</span>
+                <span className="w-px h-2 bg-white/10" />
+                <span>Heartbeat: {freqMs / 1000}s</span>
               </div>
             </div>
           </div>
