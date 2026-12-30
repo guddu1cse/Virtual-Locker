@@ -142,10 +142,10 @@ function Workspace({ terminal, isOn, onToggle, heartbeatMs, s, tab, onTab, nextD
           <span className="num truncate" title={terminal.id}>{terminal.id.length > 14 ? `${terminal.id.slice(0, 8)}…${terminal.id.slice(-4)}` : terminal.id}</span>
           <CopyButton text={() => terminal.id} label="Copy terminal ID" />
         </div>
-        <div className="flex items-center gap-2 text-xs max-lg:order-1" title="Changes this screen only. It is not sent to the server.">
-          <span className="text-muted">Link type <span className="max-xl:hidden">(local)</span></span>
+        <div className="flex items-center gap-2 text-xs max-lg:order-1" title="Sent to server in heartbeat active field (1=LAN, 2=WIFI, 3=SIM).">
+          <span className="text-muted">Link type</span>
           <Segmented
-            label="Link type, local to this screen"
+            label="Link type sent to server"
             value={s.activeConnection}
             onChange={s.setActiveConnection}
             options={[

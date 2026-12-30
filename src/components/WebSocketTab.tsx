@@ -97,7 +97,7 @@ export default function WebSocketTab({
 
       <section>
         <div className="px-3 pt-1">
-          <SectionTitle aside="Server replies to acknowledgements are only logged to the browser console">Messages</SectionTitle>
+          <SectionTitle aside="Server NOTED replies update ACK status in SQLite">Messages</SectionTitle>
         </div>
         {messages.length === 0 ? (
           <Empty title="No messages yet">Door commands pushed by the server and the acknowledgements sent back are listed here.</Empty>

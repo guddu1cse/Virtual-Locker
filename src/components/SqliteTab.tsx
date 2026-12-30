@@ -12,15 +12,19 @@ type StatusFilter = "any" | LockerEventRecord["status"];
 
 /** Column order puts what people look for first; all 12 columns are shown. */
 const COLUMNS: Column[] = [
-  "event_id", "locker_number", "open_type", "status", "opened_at", "closed_at",
-  "open_ack_sent", "closed_ack_sent", "booking_id", "locker_id", "terminal_id", "created_at",
+  "event_id", "locker_number", "open_type", "status", "opened_by", "open_ack_status", "close_ack_status",
+  "opened_at", "closed_at", "open_ack_sent", "closed_ack_sent", "booking_id", "locker_id", "terminal_id", "created_at",
 ];
 const TIMES = new Set<Column>(["opened_at", "closed_at", "created_at"]);
 const NUMERIC = new Set<Column>(["locker_number", "open_ack_sent", "closed_ack_sent"]);
 const ROW_LIMIT = 50;
 
 function Status({ value }: { value: string }) {
-  const tone = value === "OPENED" ? "border-door/60 text-door" : value === "FAILED" ? "border-fail/60 text-fail" : "border-line-strong text-muted";
+  const tone =
+    value === "OPENED" ? "border-door/60 text-door"
+    : value === "OPENING" ? "border-ws/60 text-ws"
+    : value === "FAILED" ? "border-fail/60 text-fail"
+    : "border-line-strong text-muted";
   return <span className={cn("inline-block rounded-[3px] border px-1.5 text-[11px]", tone)}>{value}</span>;
 }
 
@@ -40,7 +44,7 @@ function RecordDetail({ record, onClose }: { record: LockerEventRecord; onClose:
         <IconButton label="Close row" onClick={onClose}><X className="size-4" /></IconButton>
       </header>
       <div className="grid gap-x-8 gap-y-1 p-3 @2xl:grid-cols-2">
-        {[COLUMNS.slice(0, 6), COLUMNS.slice(6)].map((cols, i) => (
+        {[COLUMNS.slice(0, 8), COLUMNS.slice(8)].map((cols, i) => (
           <Fields key={i} rows={cols.map((c) => [c, (
             <span key={c}>
               <Cell column={c} value={record[c]} />
@@ -100,6 +104,7 @@ export default function SqliteTab({
         </label>
         <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} className="ctl rounded border border-line-strong bg-panel px-1.5 text-xs">
           <option value="any">Any status</option>
+          <option value="OPENING">OPENING</option>
           <option value="OPENED">OPENED</option>
           <option value="CLOSED">CLOSED</option>
           <option value="FAILED">FAILED</option>

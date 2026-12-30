@@ -61,6 +61,7 @@ export function useTerminalSession(terminal: HardcodedTerminal, isOn: boolean, h
     };
 
     svc.onConnection = setConnected;
+    svc.onSqliteChange = refreshSqliteRecords;
     svc.onWsStatusChange = (up) => {
       setWsConnected(up);
       if (up) {
@@ -86,6 +87,10 @@ export function useTerminalSession(terminal: HardcodedTerminal, isOn: boolean, h
     intervalRef.current = heartbeatMs;
     svcRef.current?.setInterval(heartbeatMs);
   }, [heartbeatMs]);
+
+  useEffect(() => {
+    svcRef.current?.setActiveConnection(activeConnection);
+  }, [activeConnection]);
 
   useEffect(() => {
     const mark = setTimeout(() => setTimerBase(Date.now()), 0);

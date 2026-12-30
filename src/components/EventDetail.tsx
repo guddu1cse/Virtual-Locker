@@ -16,7 +16,7 @@ function payloadTitles(e: TelemetryEvent): { sent: [string, string?]; received: 
     case "duplicate":
       return { sent: ["ACK sent"], received: ["Command received"], receivedFirst: true };
     case "close":
-      return { sent: ["ACK sent"], received: ["Dispatch note", "Written by this client when it sent the message. The server's reply is only logged to the browser console."], receivedFirst: false };
+      return { sent: ["ACK sent"], received: ["Dispatch note", "Written by this client when it sent the message. Server NOTED replies update the SQLite table."], receivedFirst: false };
     case "connection":
       return { sent: ["Connection settings"], received: [e.ok ? "Handshake" : "Error frame"], receivedFirst: false };
   }
@@ -37,6 +37,9 @@ function headerRows(e: TelemetryEvent): [string, React.ReactNode][] {
       ["Broker", String(e.rawRequest?.brokerUrl ?? "–")],
       ["Terminal-Id", String(e.rawRequest?.terminalId ?? "–")],
     ];
+  }
+  if (kind === "close" && e.rawResponse?.destination) {
+    return [["Reply sent to", String(e.rawResponse.destination)]];
   }
   return [["Reply sent to", kind === "close" ? "/app/locker-closed-ack" : "/app/locker-open-ack"]];
 }
