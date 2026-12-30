@@ -1,82 +1,141 @@
 @import "tailwindcss";
 
-:root {
-  --background: #050505;
-  --foreground: #F5F5F7;
-  --terminal-orange: #FF4D00;
-  --terminal-orange-rgb: 255, 77, 0;
-  --terminal-border: rgba(255, 255, 255, 0.08);
-  --terminal-card: #0A0A0A;
-  --glass-bg: rgba(10, 10, 10, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.05);
+/*
+ * Colour roles. Every status colour means one thing across the whole tool:
+ *   ok    a request or handshake succeeded
+ *   warn  slow, late, or a duplicate that was ignored
+ *   fail  a request, handshake or connection failed
+ *   ws    WebSocket traffic
+ *   door  a locker door is physically open (Tuckit orange, used for nothing else)
+ *   data  neutral marks: HTTP heartbeats and latency lines
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #14181d;
+  --panel: #1a1f26;
+  --raised: #222830;
+  --line: #2d353f;
+  --line-strong: #414c59;
+  --fg: #dce2e9;
+  --muted: #93a0af;
+  --faint: #6c7988;
+  --ok: #4cb782;
+  --warn: #d9b93a;
+  --fail: #ee5c93;
+  --ws: #5aa9e6;
+  --door: #f47b2f;
+  --data: #8fa3ba;
+  --on-door: #14181d;
+  --syn-key: #b9c6d4;
+  --syn-string: #8ccfb4;
+  --syn-number: #a9b8ff;
+  --syn-literal: #d8a9e0;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f3f5f7;
+  --panel: #ffffff;
+  --raised: #e9edf1;
+  --line: #d5dbe2;
+  --line-strong: #b1bbc6;
+  --fg: #1b222b;
+  --muted: #55616f;
+  --faint: #7a8694;
+  --ok: #187447;
+  --warn: #786000;
+  --fail: #ad1164;
+  --ws: #1b66a5;
+  --door: #b84a00;
+  --data: #5b6f85;
+  --on-door: #ffffff;
+  --syn-key: #33404e;
+  --syn-string: #14694b;
+  --syn-number: #3f4fb8;
+  --syn-literal: #8a3a99;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-terminal-orange: var(--terminal-orange);
-  --color-terminal-border: var(--terminal-border);
-  --color-terminal-card: var(--terminal-card);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-fail: var(--fail);
+  --color-ws: var(--ws);
+  --color-door: var(--door);
+  --color-data: var(--data);
+  --color-on-door: var(--on-door);
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-@layer utilities {
-  .glass {
-    @apply backdrop-blur-xl bg-[var(--glass-bg)] border border-[var(--glass-border)];
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
-  
-  .custom-scrollbar::-webkit-scrollbar {
-    @apply w-1.5 h-1.5;
+
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
   }
-  .custom-scrollbar::-webkit-scrollbar-track {
-    @apply bg-transparent;
+
+  :focus-visible {
+    outline: 2px solid var(--ws);
+    outline-offset: 1px;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-white/10 hover:bg-white/20 transition-colors;
+
+  ::selection {
+    background: color-mix(in srgb, var(--ws) 35%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
   }
 }
 
-@keyframes entry-slide-up {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Control height: compact with a mouse, 40px wherever a finger is likely. */
+@utility ctl {
+  height: 28px;
+  @media (pointer: coarse), (max-width: 1023px) {
+    height: 40px;
+  }
 }
 
-.animate-entry {
-  animation: entry-slide-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+@utility ctl-square {
+  height: 28px;
+  width: 28px;
+  @media (pointer: coarse), (max-width: 1023px) {
+    height: 40px;
+    width: 40px;
+  }
 }
 
-@keyframes pulse-subtle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
+/* Numbers that sit in columns or update in place should not jitter. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.animate-pulse-subtle {
-  animation: pulse-subtle 2s ease-in-out infinite;
-}
-
-@keyframes scanline {
-  0% { transform: translateY(-100%); }
-  100% { transform: translateY(100%); }
-}
-
-.scanline::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    rgba(var(--terminal-orange-rgb), 0.03) 50%,
-    transparent 100%
-  );
-  animation: scanline 8s linear infinite;
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

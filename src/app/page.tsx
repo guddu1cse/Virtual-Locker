@@ -1,13 +1,19 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { List } from "lucide-react";
 import { HardcodedTerminal } from "@/data/terminals";
-import TerminalCard from "@/components/TerminalCard";
-import { Settings, Zap, Power, Wifi, Shield, RefreshCw } from "lucide-react";
+import IntervalControl from "@/components/IntervalControl";
+import TerminalCard, { type TabId } from "@/components/TerminalCard";
+import TerminalList from "@/components/TerminalList";
+import ThemeToggle from "@/components/ThemeToggle";
+import { Button, Drawer } from "@/components/ui";
+import type { TerminalSummary } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 
 const POWER_KEY = "vt_power_states";
 const FREQ_KEY = "vt_hb_freq";
+const SELECTED_KEY = "vt_ui_selected";
 
 function loadPower(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -33,6 +39,12 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [power, setPower] = useState<Record<string, boolean>>({});
   const [freqMs, setFreqMs] = useState(30000);
+
+  // View state only: which terminal and tab are showing, and what the list says about each.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [summaries, setSummaries] = useState<Record<string, TerminalSummary>>({});
 
   const fetchTerminalStatus = useCallback(() => {
     fetch("/api/terminals")
@@ -81,145 +93,107 @@ export default function Home() {
     }
   }, []);
 
-  const onCount = terminals.filter(t => power[t.id]).length;
+  const handleSummary = useCallback((id: string, summary: TerminalSummary) => {
+    setSummaries(prev => ({ ...prev, [id]: summary }));
+  }, []);
+
+  const closeList = useCallback(() => setListOpen(false), []);
+
+  const select = useCallback((id: string) => {
+    setPicked(id);
+    setListOpen(false);
+    try { localStorage.setItem(SELECTED_KEY, id); } catch {}
+  }, []);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050505] text-[#EDEDED] flex items-center justify-center font-sans">
-        <div className="text-center space-y-6">
-          <div className="relative w-16 h-16 mx-auto">
-            <div className="absolute inset-0 border-2 border-terminal-orange/20 rounded-full" />
-            <div className="absolute inset-0 border-2 border-terminal-orange border-t-transparent rounded-full animate-spin" />
-          </div>
-          <div className="space-y-1">
-             <p className="text-[10px] uppercase font-black tracking-[0.4em] text-terminal-orange animate-pulse">Initializing_Relay</p>
-             <p className="text-[9px] text-white/40 font-mono uppercase">Secure Uplink Pattern: Active</p>
-          </div>
-        </div>
+      <div className="flex h-dvh flex-col" aria-busy="true">
+        <div className="flex h-12 items-center border-b border-line bg-panel px-3 text-sm font-semibold">Virtual Terminal</div>
+        <p className="p-4 text-muted" role="status">Loading terminals…</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#050505] text-[#EDEDED] flex items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full glass p-8 md:p-12 text-center space-y-8 animate-entry">
-          <div className="w-16 h-16 bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto rounded-full">
-            <Shield className="h-8 w-8 text-red-500" />
-          </div>
-          <div className="space-y-3">
-            <h2 className="text-xl font-bold text-white uppercase tracking-wider">Uplink Failure</h2>
-            <p className="text-xs text-white/40 font-mono leading-relaxed uppercase">{error}</p>
-          </div>
-          <button 
-            onClick={() => window.location.reload()} 
-            className="w-full py-4 text-[10px] font-black bg-white text-black hover:bg-terminal-orange hover:text-white transition-all uppercase tracking-[0.2em] rounded-sm"
-          >
-            Reconnect System
-          </button>
+      <div className="flex h-dvh flex-col">
+        <div className="flex h-12 items-center border-b border-line bg-panel px-3 text-sm font-semibold">Virtual Terminal</div>
+        <div role="alert" className="max-w-prose space-y-3 p-4">
+          <h1 className="text-base font-semibold">Could not load the terminals</h1>
+          <p className="num rounded border border-fail/50 bg-fail/10 px-3 py-2 text-xs break-all text-fail">GET /api/terminals: {error}</p>
+          <p className="text-muted">The list comes from the database. Check that it is reachable and that the DB settings in your environment file are correct, then reload.</p>
+          <Button tone="primary" onClick={() => window.location.reload()}>Reload page</Button>
         </div>
       </div>
     );
   }
 
+  const onCount = terminals.filter(t => power[t.id]).length;
+  const failing = terminals.filter(t => summaries[t.id]?.health === "failing").length;
+  const doorsOpen = terminals.reduce((n, t) => n + (power[t.id] ? summaries[t.id]?.openCount ?? 0 : 0), 0);
+
+  // Until something is picked, show the last one viewed, then the first that is on, then the first.
+  const remembered = picked ?? localStorage.getItem(SELECTED_KEY);
+  const selected = terminals.find(t => t.id === remembered) ?? terminals.find(t => power[t.id]) ?? terminals[0];
+
+  const fleetControls = (
+    <>
+      <IntervalControl valueMs={freqMs} onChange={handleFreqChange} />
+      <div className="flex gap-2">
+        <Button className="max-lg:flex-1" onClick={allOn} disabled={onCount === terminals.length}>Turn all on</Button>
+        <Button className="max-lg:flex-1" onClick={allOff} disabled={onCount === 0}>Turn all off</Button>
+      </div>
+    </>
+  );
+
+  const list = (
+    <TerminalList terminals={terminals} summaries={summaries} power={power} selectedId={selected?.id ?? null} onSelect={select} onToggle={toggle} />
+  );
+
   return (
-    <div className="min-h-screen bg-[#050505] text-[#EDEDED] font-sans selection:bg-terminal-orange/30 selection:text-white pb-20">
-      {/* Premium Header */}
-      <header className="sticky top-0 z-50 glass border-b border-white/5">
-        <div className="max-w-[2000px] mx-auto px-4 md:px-8 py-4 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-6 group">
-            <div className="w-12 h-12 bg-terminal-orange flex items-center justify-center text-sm font-black text-white shadow-[0_0_30px_rgba(255,77,0,0.3)] transition-transform group-hover:scale-105">
-              VT
-            </div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-xl font-black tracking-tight text-white uppercase">Relay_Node_Manager</h1>
-                <div className="flex items-center gap-2 px-2 py-0.5 bg-terminal-orange/5 border border-terminal-orange/20 text-terminal-orange text-[9px] font-black uppercase tracking-widest">
-                  <Wifi className="h-2.5 w-2.5" />
-                  Hybrid_Engine
-                </div>
-              </div>
-              <div className="flex items-center gap-4 mt-1 font-mono text-[9px] uppercase font-bold text-white/40">
-                <span className="flex items-center gap-1.5 text-white/80">
-                  <span className={cn("w-1.5 h-1.5 rounded-full", onCount > 0 ? "bg-green-500 animate-pulse" : "bg-white/20")} />
-                  {onCount} / {terminals.length} Active Nodes
-                </span>
-                <span className="w-px h-2 bg-white/10" />
-                <span className="text-cyan-400">WS Push: &lt;50ms</span>
-                <span className="w-px h-2 bg-white/10" />
-                <span>Heartbeat: {freqMs / 1000}s</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full lg:w-auto">
-            <div className="flex items-center gap-4 bg-white/5 border border-white/5 hover:border-white/10 transition-colors px-4 py-2.5 w-full sm:w-auto rounded-sm">
-              <span className="text-[9px] font-black text-white/40 uppercase tracking-widest flex items-center gap-2">
-                <RefreshCw className="h-3 w-3" /> Interval
-              </span>
-              <div className="flex items-center gap-2">
-                <input
-                    type="number"
-                    min={500}
-                    max={30000}
-                    step={500}
-                    value={freqMs}
-                    onChange={e => handleFreqChange(e.target.value)}
-                    className="w-16 bg-transparent text-terminal-orange text-xs font-black text-right outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-                <span className="text-[9px] text-white/20 font-black">MS</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                onClick={allOn}
-                disabled={onCount === terminals.length}
-                className="flex-1 sm:flex-none px-8 py-3 text-[10px] font-black uppercase tracking-widest bg-terminal-orange text-white hover:brightness-110 active:scale-95 transition-all disabled:opacity-20 disabled:grayscale disabled:cursor-not-allowed shadow-[0_0_20px_rgba(255,77,0,0.1)]"
-              >
-                Ignite All
-              </button>
-              <button
-                onClick={allOff}
-                disabled={onCount === 0}
-                className="flex-1 sm:flex-none px-8 py-3 text-[10px] font-black uppercase tracking-widest bg-white/5 border border-white/10 text-white/60 hover:text-red-500 hover:border-red-500/20 hover:bg-red-500/5 active:scale-95 transition-all disabled:opacity-20 disabled:grayscale disabled:cursor-not-allowed"
-              >
-                Shutdown
-              </button>
-            </div>
-          </div>
+    <div className="flex h-dvh flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+        <Button className="lg:hidden" aria-haspopup="dialog" aria-label={`Choose terminal, showing ${selected?.terminalCode ?? "none"}`} onClick={() => setListOpen(true)}>
+          <List className="size-4" /> <span className="num">{selected?.terminalCode ?? "Terminals"}</span>
+        </Button>
+        <h1 className="text-sm font-semibold whitespace-nowrap max-lg:hidden">Virtual Terminal</h1>
+        <p className="flex min-w-0 gap-x-4 truncate text-xs text-muted tabular-nums">
+          <span><span className="text-fg">{onCount}</span> of {terminals.length} on</span>
+          <span className={cn("max-sm:hidden", failing > 0 && "font-medium text-fail")}>{failing} failing</span>
+          <span className={cn("max-[420px]:hidden", doorsOpen > 0 && "font-medium text-door")}>{doorsOpen} {doorsOpen === 1 ? "door" : "doors"} open</span>
+        </p>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-2 max-lg:hidden">{fleetControls}</div>
+          <ThemeToggle />
         </div>
       </header>
 
-      {/* Responsive Terminal Grid */}
-      <main className="max-w-[2200px] mx-auto px-4 md:px-8 py-8 md:py-12">
-        <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-2 gap-8 lg:gap-12">
-          {terminals.map((t, idx) => (
-            <div key={t.id} className="animate-entry" style={{ animationDelay: `${idx * 0.1}s` }}>
-              <TerminalCard 
-                terminal={t} 
-                isOn={!!power[t.id]} 
-                onToggle={toggle} 
-                heartbeatMs={freqMs} 
-              />
-            </div>
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel max-lg:hidden">{list}</aside>
+
+        {listOpen && (
+          <Drawer title="Terminals" onClose={closeList}>
+            <div className="shrink-0 space-y-2 border-b border-line p-2">{fleetControls}</div>
+            {list}
+          </Drawer>
+        )}
+
+        <main className="min-w-0 flex-1 overflow-y-auto xl:overflow-hidden">
+          {terminals.map(t => (
+            <TerminalCard
+              key={t.id}
+              terminal={t}
+              isOn={!!power[t.id]}
+              onToggle={toggle}
+              heartbeatMs={freqMs}
+              selected={t.id === selected?.id}
+              tab={tab}
+              onTab={setTab}
+              onSummary={handleSummary}
+            />
           ))}
-        </div>
-      </main>
-      
-      {/* Footer Info */}
-      <footer className="fixed bottom-0 left-0 w-full glass border-t border-white/5 py-3 px-8 z-40 hidden md:block">
-        <div className="flex items-center justify-between text-[8px] font-mono text-white/20 uppercase tracking-[0.3em]">
-          <div className="flex items-center gap-6">
-            <span>© 2026 Tuckit Hardware Labs</span>
-            <span>Uplink Protocol v2.4.0</span>
-          </div>
-          <div className="flex items-center gap-6">
-             <span className="flex items-center gap-1.5"><span className="w-1 h-1 bg-terminal-orange rounded-full" /> Hardware Encryption: Active</span>
-             <span className="text-white/40">Latent Relay: Operational</span>
-          </div>
-        </div>
-      </footer>
+        </main>
+      </div>
     </div>
   );
 }
